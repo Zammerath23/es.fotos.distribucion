@@ -50,6 +50,16 @@ internal static class Program
               Mueve las fotos de la lista (descargada desde el informe) a destino\_Apartadas,
               manteniendo su carpeta. No borra nada.
 
+          es.fotos.distribucion.exe --backup <dir> [--carpeta <dir>]... [--forzar]
+              Copia de seguridad incremental en <dir> (p.ej. G:\Backup\Fotos).
+              Por defecto copia E:\FOTOS y E:\Fotos Boda; con --carpeta se eligen otras.
+              Solo copia lo nuevo o cambiado y verifica cada copia con SHA-256. No borra nunca:
+              lo eliminado del original va a _Eliminados\fecha y lo sobrescrito a _Versiones\fecha.
+              Si desaparecen muchos ficheros de golpe, se detiene sin tocar nada (salvo --forzar).
+
+          es.fotos.distribucion.exe --verificar <dir>
+              Vuelve a calcular el hash de todo el backup y avisa de ficheros corruptos o que faltan.
+
           es.fotos.distribucion.exe --ayuda
               Muestra esta ayuda.
 
@@ -63,6 +73,8 @@ internal static class Program
 
         REGISTRO
           Cada ejecución deja un .csv (o .html con --duplicados) en la carpeta desde la que se lanza.
+          --backup y --verificar lo dejan en <dir>\_Registros.
+          Código de salida: 0 bien, 1 error, 3 backup detenido por demasiados ficheros desaparecidos.
         """;
 
     private static readonly CultureInfo Espanol = new("es-ES");
@@ -80,6 +92,10 @@ internal static class Program
         var simular = false;
         var duplicados = false;
         string? listaApartar = null;
+        string? dirBackup = null;
+        string? dirVerificar = null;
+        var carpetasBackup = new List<string>();
+        var forzar = false;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -90,6 +106,10 @@ internal static class Program
                 case "--simular": simular = true; break;
                 case "--duplicados": duplicados = true; break;
                 case "--apartar" when i + 1 < args.Length: listaApartar = args[++i]; break;
+                case "--backup" when i + 1 < args.Length: dirBackup = args[++i]; break;
+                case "--verificar" when i + 1 < args.Length: dirVerificar = args[++i]; break;
+                case "--carpeta" when i + 1 < args.Length: carpetasBackup.Add(args[++i]); break;
+                case "--forzar": forzar = true; break;
                 case "-h" or "--help" or "--ayuda" or "/?":
                     Console.WriteLine(Ayuda);
                     return 0;
@@ -99,6 +119,14 @@ internal static class Program
                     Console.Error.WriteLine(Ayuda);
                     return 2;
             }
+        }
+
+        if (dirVerificar is not null)
+            return Backup.Verificar(dirVerificar);
+        if (dirBackup is not null)
+        {
+            if (carpetasBackup.Count == 0) carpetasBackup.AddRange([@"E:\FOTOS", @"E:\Fotos Boda"]);
+            return Backup.Ejecutar(carpetasBackup, dirBackup, forzar);
         }
 
         if (duplicados || listaApartar is not null)
